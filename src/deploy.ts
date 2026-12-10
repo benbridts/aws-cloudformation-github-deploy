@@ -21,6 +21,16 @@ export interface ChangeSetInfo {
   changesCount: number
   changesSummary: string
   stackDriftStatus: string
+  validations: ChangeSetValidation[]
+}
+export interface ChangeSetValidation {
+  name?: string
+  mode?: string
+  status?: string
+  statusReason?: string
+  logicalResourceId?: string
+  resourceType?: string
+  path?: string
 }
 
 export async function waitUntilStackOperationComplete(
@@ -173,10 +183,45 @@ export async function executeExistingChangeSet(
   return stack?.StackId
 }
 
+export async function getChangeSetValidations(
+  cfn: CloudFormationClient,
+  changeSetId: string
+): Promise<ChangeSetValidation[]> {
+  const validations: ChangeSetValidation[] = []
+  try {
+    let nextToken: string | undefined
+    do {
+      const events = await cfn.send(
+        new DescribeEventsCommand({
+          ChangeSetName: changeSetId,
+          NextToken: nextToken
+        })
+      )
+      for (const event of events.OperationEvents || []) {
+        if (event.ValidationName) {
+          validations.push({
+            name: event.ValidationName,
+            mode: event.ValidationFailureMode,
+            status: event.ValidationStatus,
+            statusReason: event.ValidationStatusReason,
+            logicalResourceId: event.LogicalResourceId,
+            resourceType: event.ResourceType,
+            path: event.ValidationPath
+          })
+        }
+      }
+      nextToken = events.NextToken
+    } while (nextToken)
+  } catch (error) {
+    core.info(`Failed to get validation results: ${error}`)
+  }
+  return validations
+}
 export async function getChangeSetInfo(
   cfn: CloudFormationClient,
   changeSetName: string,
-  stackName: string
+  stackName: string,
+  includeValidations = false
 ): Promise<ChangeSetInfo> {
   const MAX_CHANGES_IN_SUMMARY = 50 // Limit to prevent exceeding GitHub Actions output limits
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -213,13 +258,18 @@ export async function getChangeSetInfo(
         creationTime: changeSetStatus.CreationTime
       }
 
+      const validations =
+        includeValidations && changeSetStatus.ChangeSetId
+          ? await getChangeSetValidations(cfn, changeSetStatus.ChangeSetId)
+          : []
       return {
         changeSetId: changeSetStatus.ChangeSetId,
         changeSetName: changeSetStatus.ChangeSetName,
         hasChanges,
         changesCount: allChanges.length,
         changesSummary: JSON.stringify(changesSummary, null, 2),
-        stackDriftStatus: changeSetStatus.StackDriftStatus || ''
+        stackDriftStatus: changeSetStatus.StackDriftStatus || '',
+        validations
       }
     }
   } while (nextToken)
@@ -366,7 +416,8 @@ export async function updateStack(
   const changeSetInfo = await getChangeSetInfo(
     cfn,
     params.ChangeSetName!,
-    params.StackName!
+    params.StackName!,
+    noExecuteChangeSet
   )
 
   if (noExecuteChangeSet) {

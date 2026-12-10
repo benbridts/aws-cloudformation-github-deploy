@@ -303,6 +303,10 @@ export async function run(): Promise<void> {
           'stack-drift-status',
           result.changeSetInfo.stackDriftStatus
         )
+        core.setOutput(
+          'validations',
+          JSON.stringify(result.changeSetInfo.validations)
+        )
 
         // Display formatted change set with colors and expandable groups
         displayChangeSet(

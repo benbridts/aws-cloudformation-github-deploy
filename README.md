@@ -77,7 +77,27 @@ Create change sets that can revert resource drift:
     deployment-mode: 'REVERT_DRIFT'
 ```
 
-The `stack-drift-status` output holds the stack's drift status (`DRIFTED`, `IN_SYNC`, `NOT_CHECKED` or `UNKNOWN`). It is only set for drift-aware change sets and is empty otherwise. It is only set when no change set is executed (`mode: create-only` or `no-execute-changeset: true`). Per-resource drift is part of the `changes-summary` output.
+The `stack-drift-status` output holds the stack's drift status (`DRIFTED`, `IN_SYNC`, `NOT_CHECKED` or `UNKNOWN`). It is only set for drift-aware change sets and is empty otherwise. Per-resource drift is part of the `changes-summary` output.
+
+### Validation Results
+
+CloudFormation runs pre-deployment validations when a change set is created. Each validation has a fixed mode: `FAIL` validations stop change set creation, `WARN` validations let it succeed and report a warning. The mode is not configurable. The `validations` output is a JSON array of the results (`name`, `mode`, `status`, `statusReason`, `logicalResourceId`, `resourceType`, `path`):
+
+```yaml
+- name: Create change set
+  id: create-cs
+  uses: aws-actions/aws-cloudformation-github-deploy@v2
+  with:
+    mode: 'create-only'
+    name: MyStack
+    template: myStack.yaml
+- name: Show validation warnings
+  env:
+    VALIDATIONS: ${{ steps.create-cs.outputs.validations }}
+  run: echo "$VALIDATIONS" | jq '.[] | select(.mode == "WARN")'
+```
+
+Both outputs are only set when no change set is executed (`mode: create-only` or `no-execute-changeset: true`). Reading them requires the `cloudformation:DescribeEvents` permission. If that call fails, `validations` is an empty array.
 
 ### PR Review Workflow
 

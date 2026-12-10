@@ -17,7 +17,8 @@ import {
   updateStack,
   deployStack,
   executeExistingChangeSet,
-  getChangeSetInfo
+  getChangeSetInfo,
+  getChangeSetValidations
 } from '../src/deploy'
 import * as core from '@actions/core'
 
@@ -876,25 +877,66 @@ describe('Deploy error scenarios', () => {
   })
 })
 
-describe('Change set drift info', () => {
+describe('Change set drift and validation info', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockCfnClient.reset()
   })
-  test('getChangeSetInfo returns stack drift status', async () => {
-    mockCfnClient.on(DescribeChangeSetCommand).resolves({
-      Status: ChangeSetStatus.CREATE_COMPLETE,
-      StackDriftStatus: 'DRIFTED',
-      Changes: []
-    })
-    const info = await getChangeSetInfo(cfn, 'cs', 'stack')
+  test('getChangeSetInfo returns drift status and validations', async () => {
+    mockCfnClient
+      .on(DescribeChangeSetCommand)
+      .resolves({
+        ChangeSetId: 'cs-id',
+        ChangeSetName: 'cs',
+        Status: ChangeSetStatus.CREATE_COMPLETE,
+        StackDriftStatus: 'DRIFTED',
+        Changes: []
+      })
+      .on(DescribeEventsCommand)
+      .resolvesOnce({
+        OperationEvents: [
+          {
+            ValidationName: 'S3_BUCKET_EMPTINESS',
+            ValidationFailureMode: 'WARN',
+            ValidationStatus: 'FAILED',
+            ValidationStatusReason: 'Bucket is not empty',
+            LogicalResourceId: 'Bucket',
+            ResourceType: 'AWS::S3::Bucket',
+            ValidationPath: 'Resources/Bucket'
+          },
+          { EventType: 'STACK_EVENT' }
+        ],
+        NextToken: 'next'
+      })
+      .resolvesOnce({
+        OperationEvents: [
+          { ValidationName: 'SERVICE_QUOTA', ValidationFailureMode: 'WARN' }
+        ]
+      })
+    const info = await getChangeSetInfo(cfn, 'cs', 'stack', true)
     expect(info.stackDriftStatus).toBe('DRIFTED')
+    expect(info.validations).toHaveLength(2)
+    expect(info.validations[0]).toEqual({
+      name: 'S3_BUCKET_EMPTINESS',
+      mode: 'WARN',
+      status: 'FAILED',
+      statusReason: 'Bucket is not empty',
+      logicalResourceId: 'Bucket',
+      resourceType: 'AWS::S3::Bucket',
+      path: 'Resources/Bucket'
+    })
   })
-  test('getChangeSetInfo returns empty drift status when absent', async () => {
+  test('getChangeSetInfo defaults drift status and validations when absent', async () => {
     mockCfnClient
       .on(DescribeChangeSetCommand)
       .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE, Changes: [] })
     const info = await getChangeSetInfo(cfn, 'cs', 'stack')
     expect(info.stackDriftStatus).toBe('')
+    expect(info.validations).toEqual([])
+    expect(mockCfnClient.commandCalls(DescribeEventsCommand)).toHaveLength(0)
+  })
+  test('getChangeSetValidations returns empty list when DescribeEvents fails', async () => {
+    mockCfnClient.on(DescribeEventsCommand).rejects(new Error('denied'))
+    await expect(getChangeSetValidations(cfn, 'cs-id')).resolves.toEqual([])
   })
 })

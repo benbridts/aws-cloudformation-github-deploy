@@ -77669,6 +77669,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.waitUntilStackOperationComplete = waitUntilStackOperationComplete;
 exports.executeExistingChangeSet = executeExistingChangeSet;
+exports.getChangeSetValidations = getChangeSetValidations;
 exports.getChangeSetInfo = getChangeSetInfo;
 exports.cleanupChangeSet = cleanupChangeSet;
 exports.updateStack = updateStack;
@@ -77782,8 +77783,40 @@ function executeExistingChangeSet(cfn_1, stackName_1, changeSetId_1) {
         return stack === null || stack === void 0 ? void 0 : stack.StackId;
     });
 }
-function getChangeSetInfo(cfn, changeSetName, stackName) {
+function getChangeSetValidations(cfn, changeSetId) {
     return __awaiter(this, void 0, void 0, function* () {
+        const validations = [];
+        try {
+            let nextToken;
+            do {
+                const events = yield cfn.send(new client_cloudformation_1.DescribeEventsCommand({
+                    ChangeSetName: changeSetId,
+                    NextToken: nextToken
+                }));
+                for (const event of events.OperationEvents || []) {
+                    if (event.ValidationName) {
+                        validations.push({
+                            name: event.ValidationName,
+                            mode: event.ValidationFailureMode,
+                            status: event.ValidationStatus,
+                            statusReason: event.ValidationStatusReason,
+                            logicalResourceId: event.LogicalResourceId,
+                            resourceType: event.ResourceType,
+                            path: event.ValidationPath
+                        });
+                    }
+                }
+                nextToken = events.NextToken;
+            } while (nextToken);
+        }
+        catch (error) {
+            core.info(`Failed to get validation results: ${error}`);
+        }
+        return validations;
+    });
+}
+function getChangeSetInfo(cfn_1, changeSetName_1, stackName_1) {
+    return __awaiter(this, arguments, void 0, function* (cfn, changeSetName, stackName, includeValidations = false) {
         const MAX_CHANGES_IN_SUMMARY = 50; // Limit to prevent exceeding GitHub Actions output limits
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let allChanges = [];
@@ -77812,13 +77845,17 @@ function getChangeSetInfo(cfn, changeSetName, stackName) {
                     status: changeSetStatus.Status,
                     creationTime: changeSetStatus.CreationTime
                 };
+                const validations = includeValidations && changeSetStatus.ChangeSetId
+                    ? yield getChangeSetValidations(cfn, changeSetStatus.ChangeSetId)
+                    : [];
                 return {
                     changeSetId: changeSetStatus.ChangeSetId,
                     changeSetName: changeSetStatus.ChangeSetName,
                     hasChanges,
                     changesCount: allChanges.length,
                     changesSummary: JSON.stringify(changesSummary, null, 2),
-                    stackDriftStatus: changeSetStatus.StackDriftStatus || ''
+                    stackDriftStatus: changeSetStatus.StackDriftStatus || '',
+                    validations
                 };
             }
         } while (nextToken);
@@ -77900,7 +77937,7 @@ function updateStack(cfn_1, stack_1, params_1, failOnEmptyChangeSet_1, noExecute
             return { stackId: result, changeSetInfo };
         }
         // Get change set information
-        const changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName);
+        const changeSetInfo = yield getChangeSetInfo(cfn, params.ChangeSetName, params.StackName, noExecuteChangeSet);
         if (noExecuteChangeSet) {
             core.debug('Not executing the change set');
             return { stackId: stack.StackId, changeSetInfo };
@@ -79430,6 +79467,7 @@ function run() {
                     core.setOutput('changes-count', result.changeSetInfo.changesCount.toString());
                     core.setOutput('changes-summary', result.changeSetInfo.changesSummary);
                     core.setOutput('stack-drift-status', result.changeSetInfo.stackDriftStatus);
+                    core.setOutput('validations', JSON.stringify(result.changeSetInfo.validations));
                     // Display formatted change set with colors and expandable groups
                     (0, changeset_formatter_1.displayChangeSet)(result.changeSetInfo.changesSummary, result.changeSetInfo.changesCount, true // Enable colors for GitHub Actions
                     );

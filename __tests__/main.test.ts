@@ -739,7 +739,7 @@ describe('Deploy CloudFormation Stack', () => {
       }
     )
     expect(mockCfnClient).toHaveReceivedNthCommandWith(
-      5,
+      6,
       DescribeStacksCommand,
       {
         StackName:
@@ -1118,7 +1118,7 @@ describe('Deploy CloudFormation Stack', () => {
     await run()
 
     expect(core.setFailed).toHaveBeenCalledTimes(0)
-    expect(core.setOutput).toHaveBeenCalledTimes(8)
+    expect(core.setOutput).toHaveBeenCalledTimes(9)
     expect(mockCfnClient).toHaveReceivedCommandTimes(DescribeStacksCommand, 2)
     expect(mockCfnClient).toHaveReceivedNthCommandWith(
       1,
@@ -1301,7 +1301,7 @@ describe('Deploy CloudFormation Stack', () => {
     await run()
 
     expect(core.setFailed).toHaveBeenCalledTimes(0)
-    expect(core.setOutput).toHaveBeenCalledTimes(8)
+    expect(core.setOutput).toHaveBeenCalledTimes(9)
     expect(mockCfnClient).toHaveReceivedCommandTimes(DescribeStacksCommand, 2)
     expect(mockCfnClient).toHaveReceivedNthCommandWith(
       1,
@@ -1556,6 +1556,7 @@ describe('Deploy CloudFormation Stack', () => {
     expect(core.setOutput).toHaveBeenCalledWith('has-changes', 'false')
     expect(core.setOutput).toHaveBeenCalledWith('changes-count', '0')
     expect(core.setOutput).toHaveBeenCalledWith('stack-drift-status', '')
+    expect(core.setOutput).toHaveBeenCalledWith('validations', '[]')
   })
 
   test('uploads template to S3 when s3-bucket is provided', async () => {
