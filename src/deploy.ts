@@ -20,6 +20,7 @@ export interface ChangeSetInfo {
   hasChanges: boolean
   changesCount: number
   changesSummary: string
+  stackDriftStatus: string
 }
 
 export async function waitUntilStackOperationComplete(
@@ -217,7 +218,8 @@ export async function getChangeSetInfo(
         changeSetName: changeSetStatus.ChangeSetName,
         hasChanges,
         changesCount: allChanges.length,
-        changesSummary: JSON.stringify(changesSummary, null, 2)
+        changesSummary: JSON.stringify(changesSummary, null, 2),
+        stackDriftStatus: changeSetStatus.StackDriftStatus || ''
       }
     }
   } while (nextToken)

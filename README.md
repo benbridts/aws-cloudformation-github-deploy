@@ -77,6 +77,8 @@ Create change sets that can revert resource drift:
     deployment-mode: 'REVERT_DRIFT'
 ```
 
+The `stack-drift-status` output holds the stack's drift status (`DRIFTED`, `IN_SYNC`, `NOT_CHECKED` or `UNKNOWN`). It is only set for drift-aware change sets and is empty otherwise. It is only set when no change set is executed (`mode: create-only` or `no-execute-changeset: true`). Per-resource drift is part of the `changes-summary` output.
+
 ### PR Review Workflow
 
 Automatically comment on pull requests with change set details:

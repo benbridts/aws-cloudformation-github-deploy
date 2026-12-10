@@ -299,6 +299,10 @@ export async function run(): Promise<void> {
           result.changeSetInfo.changesCount.toString()
         )
         core.setOutput('changes-summary', result.changeSetInfo.changesSummary)
+        core.setOutput(
+          'stack-drift-status',
+          result.changeSetInfo.stackDriftStatus
+        )
 
         // Display formatted change set with colors and expandable groups
         displayChangeSet(

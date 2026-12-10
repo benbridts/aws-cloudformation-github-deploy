@@ -77817,7 +77817,8 @@ function getChangeSetInfo(cfn, changeSetName, stackName) {
                     changeSetName: changeSetStatus.ChangeSetName,
                     hasChanges,
                     changesCount: allChanges.length,
-                    changesSummary: JSON.stringify(changesSummary, null, 2)
+                    changesSummary: JSON.stringify(changesSummary, null, 2),
+                    stackDriftStatus: changeSetStatus.StackDriftStatus || ''
                 };
             }
         } while (nextToken);
@@ -79428,6 +79429,7 @@ function run() {
                     core.setOutput('has-changes', result.changeSetInfo.hasChanges.toString());
                     core.setOutput('changes-count', result.changeSetInfo.changesCount.toString());
                     core.setOutput('changes-summary', result.changeSetInfo.changesSummary);
+                    core.setOutput('stack-drift-status', result.changeSetInfo.stackDriftStatus);
                     // Display formatted change set with colors and expandable groups
                     (0, changeset_formatter_1.displayChangeSet)(result.changeSetInfo.changesSummary, result.changeSetInfo.changesCount, true // Enable colors for GitHub Actions
                     );

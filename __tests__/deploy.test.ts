@@ -16,7 +16,8 @@ import {
   waitUntilStackOperationComplete,
   updateStack,
   deployStack,
-  executeExistingChangeSet
+  executeExistingChangeSet,
+  getChangeSetInfo
 } from '../src/deploy'
 import * as core from '@actions/core'
 
@@ -872,5 +873,28 @@ describe('Deploy error scenarios', () => {
       Date.now = realDateNow
       global.setTimeout = realSetTimeout
     })
+  })
+})
+
+describe('Change set drift info', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockCfnClient.reset()
+  })
+  test('getChangeSetInfo returns stack drift status', async () => {
+    mockCfnClient.on(DescribeChangeSetCommand).resolves({
+      Status: ChangeSetStatus.CREATE_COMPLETE,
+      StackDriftStatus: 'DRIFTED',
+      Changes: []
+    })
+    const info = await getChangeSetInfo(cfn, 'cs', 'stack')
+    expect(info.stackDriftStatus).toBe('DRIFTED')
+  })
+  test('getChangeSetInfo returns empty drift status when absent', async () => {
+    mockCfnClient
+      .on(DescribeChangeSetCommand)
+      .resolves({ Status: ChangeSetStatus.CREATE_COMPLETE, Changes: [] })
+    const info = await getChangeSetInfo(cfn, 'cs', 'stack')
+    expect(info.stackDriftStatus).toBe('')
   })
 })
